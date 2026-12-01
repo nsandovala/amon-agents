@@ -53,6 +53,26 @@ class WindowsPathLexicalTests(unittest.TestCase):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 module.windows_target(raw, parent)
 
+    def test_bounded_parent_components_lexical(self):
+        root = PureWindowsPath('C:/Work/Repo')
+        claude_parent = root / '.claude'
+        opencode_parent = root / '.opencode'
+        for parent in (claude_parent, opencode_parent):
+            with self.subTest(parent=str(parent)):
+                target = module.windows_target('../.agents/skills', parent, root=root)
+                self.assertEqual(target, root / '.agents' / 'skills')
+                self.assertEqual(module.windows_relative_parts(root, target), ('.agents', 'skills'))
+        deep_parent = root / 'a' / 'b'
+        self.assertEqual(module.windows_target('..\\..\\c\\d', deep_parent, root=root),
+                         root / 'c' / 'd')
+        for bad_raw in ('../../outside', '../../Repo/.agents/skills',
+                        'a/../.agents/skills', 'C:\\Work\\Repo\\.claude\\..\\.agents\\skills',
+                        '\\\\?\\C:\\Work\\Repo\\.claude\\..\\.agents\\skills'):
+            with self.subTest(bad_raw=bad_raw), self.assertRaises(ValueError):
+                module.windows_target(bad_raw, claude_parent, root=root)
+        with self.assertRaises(ValueError):
+            module.windows_target('../.agents/skills', PureWindowsPath('C:/Work/REPO/.claude'), root=root)
+
 
 class InspectorTests(unittest.TestCase):
     WIN_TAG_MOUNT_POINT = 0xA0000003
@@ -170,7 +190,8 @@ class InspectorTests(unittest.TestCase):
 
     def test_enumeration_denial_is_not_clean(self):
         with tempfile.TemporaryDirectory(prefix='.aa-skills-fixture-', dir=Path.cwd()) as folder:
-            with self.windows_entries(denied=[Path(folder)]):
+            with patch.object(module.sys, 'platform', 'linux'), \
+                 patch.object(Path, 'iterdir', side_effect=PermissionError('synthetic denial')):
                 report = module.inspect(folder)
             self.assertFalse(report['metadataComplete'])
             self.assertTrue(report['errors'])
@@ -408,6 +429,49 @@ class InspectorTests(unittest.TestCase):
                 report = module.inspect(root)
             self.assertTrue(report['metadataComplete'])
             self.assertEqual(report['datalessFiles'], [])
+
+    def test_windows_canonical_adapter_links_pass_and_escapes_fail(self):
+        with tempfile.TemporaryDirectory(prefix='.aa-skills-fixture-', dir=Path.cwd()) as folder:
+            root = Path(folder)
+            skills = root / '.agents' / 'skills'
+            skills.mkdir(parents=True)
+            (root / 'node_modules').mkdir()
+            claude_link = root / '.claude' / 'skills'
+            opencode_link = root / '.opencode' / 'skills'
+            claude_link.parent.mkdir()
+            opencode_link.parent.mkdir()
+            claude_link.write_text('synthetic adapter symlink')
+            opencode_link.write_text('synthetic adapter symlink')
+            flags = {claude_link: module.WIN_REPARSE_POINT, opencode_link: module.WIN_REPARSE_POINT}
+            tags = {claude_link: self.WIN_TAG_SYMLINK, opencode_link: self.WIN_TAG_SYMLINK}
+            with self.windows_entries(flags=flags, tags=tags), \
+                 patch.object(module.os, 'readlink', return_value='../.agents/skills'), \
+                 patch.object(Path, 'resolve', side_effect=AssertionError('target resolved')):
+                report = module.inspect(root)
+            self.assertTrue(report['metadataComplete'])
+            self.assertEqual(report['externalLinks'], [])
+            self.assertEqual(report['dependencyState'], 'local')
+
+            for unsafe in ('../../outside', f'../../{root.name}/.agents/skills',
+                           '../.AGENTS/skills', '.agents/../.agents/skills'):
+                with self.subTest(unsafe=unsafe), \
+                     self.windows_entries(flags={claude_link: module.WIN_REPARSE_POINT},
+                                          tags={claude_link: self.WIN_TAG_SYMLINK}), \
+                     patch.object(module.os, 'readlink', return_value=unsafe), \
+                     patch.object(Path, 'resolve', side_effect=AssertionError('target resolved')):
+                    report = module.inspect(root)
+                self.assertFalse(report['metadataComplete'])
+                self.assertTrue(report['errors'])
+
+            with self.windows_entries(flags={claude_link: module.WIN_REPARSE_POINT,
+                                             root / '.agents': module.WIN_REPARSE_POINT},
+                                      tags={claude_link: self.WIN_TAG_SYMLINK,
+                                            root / '.agents': self.WIN_TAG_MOUNT_POINT}), \
+                 patch.object(module.os, 'readlink', return_value='../.agents/skills'), \
+                 patch.object(Path, 'resolve', side_effect=AssertionError('target resolved')):
+                report = module.inspect(root)
+            self.assertFalse(report['metadataComplete'])
+            self.assertTrue(any('reparse point' in e for e in report['errors']))
 
 
 if __name__ == '__main__':

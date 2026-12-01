@@ -17,7 +17,7 @@ WIN_RECALL_ON_DATA_ACCESS = 0x00400000
 WIN_REPARSE_POINT = 0x00000400
 
 
-def windows_target(raw, parent):
+def windows_target(raw, parent, root=None):
     """Parse link text lexically without asking the host filesystem to resolve it."""
     raw = os.fspath(raw)
     if not isinstance(raw, str) or not raw or '\x00' in raw:
@@ -38,15 +38,30 @@ def windows_target(raw, parent):
         if not (re.fullmatch(r'[A-Za-z]:', drive) or
                 re.fullmatch(r'\\\\[^\\]+\\[^\\]+', drive)):
             raise ValueError('unsupported Windows link namespace')
-        target = PureWindowsPath(raw)
-    else:
-        if raw.startswith('\\'):
-            raise ValueError('root-relative Windows link target')
-        target = PureWindowsPath(parent) / raw
+        if any(part == '..' or part.endswith((' ', '.')) or ':' in part
+               for part in tail.split('\\') if part):
+            raise ValueError('ambiguous Windows link component')
+        return PureWindowsPath(raw)
+    if raw.startswith('\\'):
+        raise ValueError('root-relative Windows link target')
+    parent_path = PureWindowsPath(parent)
+    root_path = parent_path if root is None else PureWindowsPath(root)
+    parent_rel = windows_relative_parts(root_path, parent_path)
+    if parent_rel is None:
+        raise ValueError('Windows link parent outside workspace')
+    parts = [part for part in tail.split('\\') if part]
+    leading_ups = 0
+    while leading_ups < len(parts) and parts[leading_ups] == '..':
+        leading_ups += 1
+    if leading_ups > len(parent_rel):
+        raise ValueError('Windows link parent traversal exceeds workspace root')
     if any(part == '..' or part.endswith((' ', '.')) or ':' in part
-           for part in tail.split('\\') if part):
+           for part in parts[leading_ups:]):
         raise ValueError('ambiguous Windows link component')
-    return target
+    base = parent_path
+    for _ in range(leading_ups):
+        base = base.parent
+    return base.joinpath(*parts[leading_ups:]) if parts[leading_ups:] else base
 
 
 def windows_relative_parts(root, target):
@@ -124,7 +139,7 @@ def inspect(root):
         # readlink supplies the link text without resolving its target. Check every
         # component before accepting an internal target; chains remain fail-closed.
         raw = os.readlink(path)
-        target = windows_target(raw, path.parent)
+        target = windows_target(raw, path.parent, root=root)
         parts = windows_relative_parts(root, target)
         if parts is None:
             report['externalLinks'].append(str(path.relative_to(root)))
