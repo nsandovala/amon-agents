@@ -1,0 +1,366 @@
+{
+  "schemaVersion": "1.0",
+  "mission": {
+    "id": "LAB-EVIDENCE-001",
+    "phase": "LAB-EVIDENCE-001B-R1",
+    "currentPhase": "LAB-EVIDENCE-001B-R3",
+    "date": "2026-12-01",
+    "baseSha": "8d99d57e09e82f5d25b55885383a0eff6a6cb0dd",
+    "branch": "feat/lab-evidence-001b",
+    "environment": "Windows native (win32); Node runtime; Vitest 2.1.9; TypeScript tsc --noEmit",
+    "acceptance": "GO for human review of local bounded MVP diff. NO-GO for commit, push, PR, merge, deploy, or POSIX ApprovalStore acceptance on Windows.",
+    "currentAcceptance": "R3: GO for independent human review only. NO-GO for commit, push, PR, merge, deploy and for any operational acceptance of Evidence Trust. No isolation, persistent POSIX HMAC or native POSIX behavior is certified."
+  },
+  "scope": {
+    "filesCreated": [
+      "src/guardian/trusted-evidence.ts",
+      "src/guardian/trusted-evidence.test.ts",
+      "docs/knowledge/handoffs/LAB-EVIDENCE-001.json"
+    ],
+    "reusedContracts": [
+      "src/mission/contracts.ts (EvidenceContract, MissionContract, isEvidence, parseMission, planHash, safeId)",
+      "src/mission/state.ts (Context, canPerform)",
+      "src/mission/approval-store.ts (ApprovalStore)",
+      "src/mission/approval-host.ts (R1: approvalContext; R3: localApproverId for the POSIX adapter only)",
+      "src/mission/approval-history.ts (R3: ApprovalEvent, replayApprovals for historical authorization at a point in time)",
+      "src/guardian/evidence-gate.ts (GUARDIAN_POLICY_VERSION, verdictFor)",
+      "src/guardian/types.ts (GuardianFinding, GuardianReview, GuardianVerdict)",
+      "src/standards/integrity.ts (captureIntegrity)"
+    ],
+    "untouched": [
+      "main branch",
+      "LAB-01A / PR #17 worktree",
+      "ROADMAP.md",
+      "package-lock.json",
+      "src/adapters/sentinel-board.ts",
+      "src/worker/jobs.ts"
+    ]
+  },
+  "recoveredContext": [
+    {
+      "id": "DEP-001",
+      "source": "LAB-01A",
+      "summary": "Locked dependencies (160 packages) installed cleanly via npm ci --prefer-offline --ignore-scripts in the isolated worktree without modifying package-lock.json or sharing node_modules across worktrees."
+    },
+    {
+      "id": "DEP-002",
+      "source": "LAB-01A",
+      "summary": "Prefer-offline locked install succeeded cleanly without mutating the lockfile."
+    },
+    {
+      "id": "FS-001",
+      "source": "LAB-01A",
+      "summary": "No EPERM occurred during isolated dependency provisioning."
+    },
+    {
+      "id": "SEC-HOST-003",
+      "source": "LAB-01A",
+      "summary": "No Git commit/write to shared gitdir was performed; worktree remains uncommitted for human review."
+    }
+  ],
+  "incidents": [
+    {
+      "id": "EVID-001",
+      "date": "2026-12-01",
+      "symptom": "Preflight exited 0 on Windows (core.symlinks=false) while .claude/skills and .opencode/skills (Git mode 120000) were materialized as ordinary files without LinkType or Target.",
+      "cause": "Preflight metadata inspection alone did not cross-check Git index mode 120000 against filesystem symlink status, and synthetic unit skips masked missing real-link integration.",
+      "resolution": "Added ADAPTER_SYMLINK_DEGRADED and CRITICAL_COVERAGE_SKIPPED / CRITICAL_COVERAGE_LAYER_INSUFFICIENT deterministic gate checks in src/guardian/trusted-evidence.ts (covered by E02 and E06)."
+    },
+    {
+      "id": "EVID-002",
+      "date": "2026-12-01",
+      "symptom": "LAB-01A-R5 narrative reported 20 PASS in RED while LAB-01A.json recorded 21 PASS in RED, with neither providing a reproducible raw RED log.",
+      "cause": "Narrative counts were accepted without a correlated attempt/receipt and rawLogSha256.",
+      "resolution": "Added RED_EVIDENCE_UNVERIFIED and EVIDENCE_COUNT_MISMATCH deterministic gate checks requiring reproducible receiptId, rawLogSha256, and exact count arithmetic (covered by E08)."
+    },
+    {
+      "id": "WIN-STORE-001",
+      "date": "2026-12-01",
+      "symptom": "ApprovalStore and localApproverId fail on Windows with UNSUPPORTED_APPROVAL_HOST / UNSUPPORTED_APPROVAL_IDENTITY because process.geteuid and POSIX permissions are absent.",
+      "cause": "By design, Windows lacks POSIX uid/mode enforcement in ApprovalStore.",
+      "resolution": "Preserved UNSUPPORTED_APPROVAL_HOST without any bypass (verified by test with explicit it.skipIf on non-Windows). Contractual Windows tests use createContractualMemoryStore, explicitly classified as contractual/synthetic and NOT certifying real ApprovalStore HMAC or OS isolation."
+    },
+    {
+      "id": "EVID-003",
+      "date": "2026-12-01",
+      "symptom": "Authentic subprocess execution (E11) printed fabricated unittest text without running real assertions, yet previously passed the gate.",
+      "cause": "The gate accepted criticalChecksRequired as proof of execution and did not require structured observedChecks from a host-controlled assertion harness, nor did it require measured candidate/policy identities or full attempt-to-receipt correlation.",
+      "resolution": "Added parseHarnessOutput, observedChecks verification, exact layer matching, measured candidate/policy flags (reusing captureIntegrity), full attempt-to-receipt correlation (command, cwd, auth, hashes, timestamps), duplicate receipt detection, and coverage metadata validation (E11 positive real harness, E12 negative real harness, E13-E18 adversarial cases)."
+    },
+    {
+      "id": "EVID-004",
+      "date": "2026-12-01",
+      "phase": "R2 finding, recorded in R3",
+      "symptom": "The R1 RED run was recorded as a reproduction of the adversarial defects (19 methods: 1 PASS, 18 FAIL), but none of the 18 failures reached an adversarial condition.",
+      "cause": "Incorrect causal attribution: the shared setup helper makePolicy called measureCandidateIdentity before it existed as an export, so every failing method died in setup (TypeError 'measureCandidateIdentity is not a function'). The R1 RED therefore proved a missing function, not the target defects.",
+      "provenance": "Independent R2 reconciliation (r2/evidence-manifest.json, r2/handoff-proposal.md) plus local check of r1-red.log in R3: the error string occurs 36 times (consistent with 18 failures printed in two report sections). Test counts 19/1/18 come from the R2 manifest; the UTF-16 log was not re-counted beyond the string occurrences.",
+      "resolution": "R3 reproduced the target defects with the unmodified R2 conditions (copy of the R2 runner changed only in its import paths) against the unmodified R1 module: E19-E22 returned PASS/verified (red-baseline logs). The R3 suite was then validated against ten single-line mutants that re-introduce those defects (all detected). The R3 suite itself was not run against the R1 module because the API changed; that gap is recorded rather than hidden.",
+      "evidenceRefs": ["r3/red-baseline/E19..E22.log", "r3/mutation/M1..M10.json", "r1-red.log"],
+      "residualRisk": "Original R1 history is retained unmodified; readers must use the corrections list to avoid citing the R1 RED as defect reproduction."
+    },
+    {
+      "id": "EVID-005",
+      "date": "2026-12-01",
+      "phase": "R2 finding, resolved in R3",
+      "symptom": "E19: a process that only prints a coherent AMON_HARNESS_RESULT line, with no assertion, obtained PASS/verified with zero findings in R1 (control with real assertions also PASS).",
+      "cause": "Coverage was parsed from the evaluated process's own stdout; provenance of the structured result was never verified.",
+      "provenance": "R2: r2/E19.log. R3 baseline: red-baseline/E19.log (R1 module, PASS/verified). R3 after: adapter/E19.log.",
+      "resolution": "Trusted Check Registry: the caller selects only a host-registered id; command, args, cwd, layer and critical ids come from the host definition. observedChecks are produced by a host verifier after the process exits; stdout/stderr are stored as observational evidence. Process claims the host did not verify (UNVERIFIED_PROCESS_CLAIM) or that contradict the host (PROCESS_CLAIM_CONTRADICTS_HOST) block. Arbitrary definitions, injected exec/clock and the in-memory store exist only under the exported 'contractual' object; the production registry rejects non-built-in definitions.",
+      "verification": "Tests E19a, E19b, E19c, E13, E15, E23, E24; adapter E19 fake BLOCKED, real control PASS; mutants M1, M6, M9, M10 detected.",
+      "residualRisk": "Coverage now attests what the host observed, not that the process performed work: when the host verifier and the fixture agree, a no-op process still yields host-derived coverage. Host verification runs in the same OS user context as the runner."
+    },
+    {
+      "id": "EVID-006",
+      "date": "2026-12-01",
+      "phase": "R2 finding, resolved in R3",
+      "symptom": "E20: a declared candidateId ('f' x 64) with candidateMeasured=true was accepted. E21: a fixture modified after measurement was accepted with the earlier identity.",
+      "cause": "Identity was whatever the caller declared; candidateMeasured/policyMeasured were caller-supplied booleans and nothing was re-measured around execution.",
+      "provenance": "R2: r2/E20.log, r2/E21.log. R3 baseline: red-baseline/E20.log, E21.log (PASS/verified). R3 after: adapter/E20.log, E21.log.",
+      "resolution": "The host measures candidate (reusing captureIntegrity), verifier bytes (read from disk) and policy (registry parameters plus resolved commands) before and after execution, binds both measurements to attempt and receipt, and compares them with an authorized reference supplied by the host. The runner refuses to execute on mismatch; the gate re-measures at decision time. Booleans were removed as a guarantee.",
+      "verification": "Tests E16, E20, E21a, E21b, E21c, E10, E10b, E14; adapter E20/E21 BLOCKED with measured and stable controls PASS; mutants M2, M3, M7, M8 detected.",
+      "residualRisk": "Only listed files are measured. Races between measurement, host verification and the post measurement are reduced, not eliminated. candidateId includes the resolved absolute root. freezePrePrCandidate was not reused (needs a Git repository and the POSIX ApprovalStore); captureIntegrity is the shared mechanism."
+    },
+    {
+      "id": "EVID-007",
+      "date": "2026-12-01",
+      "phase": "R2 finding, resolved in R3",
+      "symptom": "E22: a check named adapter-symlink-check compared the content of an ordinary file and returned PASS/verified while lstat reported the fixture is not a symbolic link.",
+      "cause": "The identifier named a condition the implementation did not verify.",
+      "provenance": "R2: r2/E22.log. R3 baseline: red-baseline/E22.log. R3 after: adapter/E22.log.",
+      "resolution": "Content verification is registered as fixture-content-check. adapter-symlink-check now uses lstat and readlink only (never follows a link, rejects link ancestors and targets outside the root) and fails on ordinary files.",
+      "verification": "Tests E06, E22a, E22b, E22c; E22c created a real directory symlink on this host and passed (no SKIP on Windows here). Adapter E22: symlink check BLOCKED, content check PASS.",
+      "residualRisk": "Junctions and other reparse points, case-sensitive directories and chains of links are not specially classified. Native POSIX behavior was not exercised."
+    }
+  ],
+  "corrections": [
+    {"target": "validations[trusted-evidence-r1-red].classification", "note": "R1 text 'RED reproduction before R1 fixes' is superseded by EVID-004: the failures were a setup error, not a reproduction of the defects."},
+    {"target": "incidents[EVID-001].resolution", "note": "ADAPTER_SYMLINK_DEGRADED relied on caller-declared flags; superseded by EVID-007 (host lstat/readlink verification)."},
+    {"target": "incidents[EVID-003].resolution", "note": "R1 measured/verified flags and stdout-derived observedChecks were shown insufficient by E19-E22; superseded by EVID-005 and EVID-006."},
+    {"target": "scope.reusedContracts approvalContext", "note": "approvalContext is no longer used; R3 builds the point-in-time Context from replayApprovals."}
+  ],
+  "baselineObserved": {
+    "target": "src/guardian/pre-pr.test.ts",
+    "sha": "8d99d57e09e82f5d25b55885383a0eff6a6cb0dd",
+    "counts": {
+      "total": 113,
+      "passed": 1,
+      "failed": 111,
+      "skipped": 1
+    },
+    "note": "Observed pre-existing baseline on Windows before LAB-EVIDENCE-001B changes; not a regression introduced by this increment. Individual failure causes across all 111 cases were not exhaustively classified."
+  },
+  "baselineObservedAdditional": {
+    "target": "src/standards/integrity.test.ts > preservation integrity capture > computes raw blob identities without retaining unchanged bytes and includes special mode bits",
+    "observedIn": "R3 related-suites run (3 files, 144 tests: 143 passed, 1 failed)",
+    "rawLogRef": "r3/green/related-suites.log",
+    "note": "src/standards/integrity.ts and its test are unmodified by this increment (git shows only the three authorized paths). The assertion concerns special file mode bits; it fails on this Windows host. Cause beyond that was not classified and the test was not run on a POSIX host. Observed baseline, not a regression introduced here. trusted-evidence.ts reuses captureIntegrity; its own tests pass."
+  },
+  "validations": [
+    {
+      "name": "trusted-evidence-suite",
+      "phase": "LAB-EVIDENCE-001B",
+      "command": "npx vitest run src/guardian/trusted-evidence.test.ts --reporter=verbose",
+      "classification": "historical initial MVP: 1 real Windows ApprovalStore guard + 2 real controlled subprocesses + 10 contractual/synthetic checks",
+      "counts": {
+        "methodsExecuted": 13,
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0,
+        "subtestsExecuted": 0,
+        "discoveryErrors": 0
+      },
+      "exitCode": 0,
+      "rawLogRef": "external-temp-log-recorded-at-run",
+      "rawLogSha256": "f953b53a00ba28896abc93386ee26ce8000b087a4ee3876ea155d1d8733175a0"
+    },
+    {
+      "name": "trusted-evidence-r1-red",
+      "phase": "LAB-EVIDENCE-001B-R1 RED",
+      "command": "npx vitest run src/guardian/trusted-evidence.test.ts --reporter=verbose",
+      "classification": "RED reproduction before R1 fixes",
+      "exitCode": 1,
+      "rawLogRef": ".execution-qa/LAB-EVIDENCE-001/r1-red.log",
+      "rawLogSha256": "29538b77497bbca7632de1617ee3a634dc84b1df0b09734ddd5f737ac2340236"
+    },
+    {
+      "name": "trusted-evidence-r1-green",
+      "phase": "LAB-EVIDENCE-001B-R1 GREEN",
+      "command": "npx vitest run src/guardian/trusted-evidence.test.ts --reporter=verbose",
+      "classification": "mixed: 1 real Windows ApprovalStore guard (UNSUPPORTED_APPROVAL_HOST) + 2 real host-harness assertion executions on measured fixtures (E11, E12) + 1 real authentic-process fabricated-output block (E13) + 15 contractual/synthetic adversarial checks (E01-E10, E14-E18 via createContractualMemoryStore)",
+      "counts": {
+        "methodsExecuted": 19,
+        "passed": 19,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0,
+        "subtestsExecuted": 0,
+        "discoveryErrors": 0
+      },
+      "exitCode": 0,
+      "rawLogRef": ".execution-qa/LAB-EVIDENCE-001/r1-green.log",
+      "rawLogSha256": "eebaaf3553526cc37d349d62259e349899c82d057df57135945d402f52a1c18f"
+    },
+    {
+      "name": "typecheck",
+      "command": "npm run typecheck",
+      "classification": "real host TypeScript compiler check",
+      "exitCode": 0,
+      "rawLogRef": ".execution-qa/LAB-EVIDENCE-001/r1-typecheck.log",
+      "rawLogSha256": "6796fb13b3e37c9e67b609524637208963e07c908450218e7068cb25bd8e0c52"
+    },
+    {
+      "name": "related-unit-suites",
+      "command": "npx vitest run src/guardian/evidence-gate.test.ts src/mission/contracts.test.ts",
+      "classification": "real host unit test execution",
+      "counts": {
+        "methodsExecuted": 126,
+        "passed": 126,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "exitCode": 0
+    }
+  ],
+  "artifactsR1": {
+    "note": "Historical R1 hashes; the R1 files are preserved privately under r2/r1-snapshot.",
+    "src/guardian/trusted-evidence.ts": {
+      "sha256": "35b649e9e6619ce559e6031bca110a8e18ff71791380dd21375fcd4e7637a91a"
+    },
+    "src/guardian/trusted-evidence.test.ts": {
+      "sha256": "0a8f0a011dd730b1c448e876354df331529d640f7dca99378b109e494473d5b1"
+    }
+  },
+  "artifactsCurrent": {
+    "phase": "LAB-EVIDENCE-001B-R3",
+    "src/guardian/trusted-evidence.ts": {
+      "sha256": "4b54470942daea7265fc45a9a19b236be07b77dc9cf664d0b5b7e23a0d2400e7",
+      "lines": 912
+    },
+    "src/guardian/trusted-evidence.test.ts": {
+      "sha256": "c94fe2f5520725a04df794b4e14ad4de09d4863bc42b3aa895bcc09c9a96b6db",
+      "lines": 505
+    },
+    "note": "The sha256 of this handoff is recorded in r3/evidence-manifest.json (a file cannot contain its own digest)."
+  },
+  "evidenceReferences": {
+    "location": "Repository-relative references under the Git-ignored .execution-qa/LAB-EVIDENCE-001/. Local private storage, not a durable independent attestation; transfer to an approved store before removing the worktree.",
+    "r1": ["r1-red.log", "r1-green.log", "r1-typecheck.log"],
+    "r2": ["r2/evidence-manifest.json", "r2/handoff-proposal.md", "r2/repro.ts", "r2/E19.log", "r2/E20.log", "r2/E21.log", "r2/E22.log", "r2/r1-snapshot/"],
+    "r2Integrity": "All 16 R1/R2 files checked by SHA-256 against the values recorded before R3 started: 0 mismatches. R2 originals were never modified or re-run in place.",
+    "r3": ["r3/red-baseline/", "r3/mutation/", "r3/adapter/", "r3/green/", "r3/snapshot/", "r3/evidence-manifest.json"]
+  },
+  "validationsCurrent": [
+    {
+      "name": "r3-red-baseline",
+      "phase": "LAB-EVIDENCE-001B-R3 RED (target defects)",
+      "provenance": "Copy of r2/repro.ts changed only in its import paths (hash db208043...), run with vite-node from the repository root against the UNMODIFIED R1 module (sha256 35b649e9...). R2 originals were not touched.",
+      "classification": "real-process + contractual store (R1 API); reproduces the defects, not a missing function",
+      "results": {
+        "E19": "fake PASS/verified, real control PASS/verified, findings []",
+        "E20": "declared-identity PASS/verified, measured control PASS/verified, findings []",
+        "E21": "changed-fixture PASS/verified, stable control PASS/verified, findings []",
+        "E22": "ordinary file via misnamed check PASS/verified, findings []"
+      },
+      "rawLogs": {
+        "r3/red-baseline/E19.log": "9313593478c90a33ed88aa0066415ec0d261c44852fa42222544d19ae468f153",
+        "r3/red-baseline/E20.log": "1dbe68746fb14386cbeff0856ca091246a4250667f61901d51b1d1c6f8dca67c",
+        "r3/red-baseline/E21.log": "a0e28aa42ae6d061efd89daca645145865d108e25ed97e142ba0ffcb0b136ea4",
+        "r3/red-baseline/E22.log": "aff9818b7eaf3a0c20b5ac78e4cb3d01c56e495f1b633618b3ff949a57cf6929"
+      },
+      "limitation": "The R3 suite was not executed against the R1 module (the API changed), so it has no RED run of its own."
+    },
+    {
+      "name": "r3-mutation-checks",
+      "phase": "LAB-EVIDENCE-001B-R3 mutation evidence",
+      "classification": "synthetic mutants of a scratch copy of the module (r3/mutation); src was not mutated",
+      "counts": {"mutants": 10, "detectedByAtLeastOneTest": 10},
+      "results": {
+        "M1 no process-claim cross-check": "E19a, E19b",
+        "M2 no pre-execution identity check": "E20, E21a",
+        "M3 no post-execution identity compare": "E21b",
+        "M4 no attempt/receipt correlation": "E14",
+        "M5 no historical authorization": "E25",
+        "M6 coverage taken from process stdout (R1 defect)": "E06, E19a, E19b",
+        "M7 no current candidate comparison": "E20, E21b, E21c",
+        "M8 no registry spec comparison": "E10b",
+        "M9 critical check not required to be observed": "E13, E15",
+        "M10 production registry accepts any definition": "E24"
+      },
+      "unmutatedControl": {"total": 34, "passed": 34, "failed": 0},
+      "limitation": "A mutation passing the suite does not prove absence of other defects; mutants are single-line and hand-selected."
+    },
+    {
+      "name": "r3-adapter-r2-conditions",
+      "phase": "LAB-EVIDENCE-001B-R3 after",
+      "provenance": "r3/adapter/repro-r3-adapter.ts keeps the R2 scripts, fixture contents, declared identity, modify-after-measure order and ordinary-file condition; it replaces only API calls that no longer exist.",
+      "classification": "real-process + real-filesystem + contractual store",
+      "results": {
+        "E19": "fake BLOCKED (EMPTY_SUITE_NOT_ALLOWED, CRITICAL_CHECK_NOT_OBSERVED, UNVERIFIED_PROCESS_CLAIM); real control PASS",
+        "E20": "declared identity BLOCKED (run refused: CANDIDATE_IDENTITY_MISMATCH); measured control PASS",
+        "E21": "changed fixture BLOCKED (run refused: CANDIDATE_IDENTITY_MISMATCH); stable control PASS",
+        "E22": "symlink check on ordinary file BLOCKED (CRITICAL_CHECK_FAILED, EXECUTION_FAILED); content check PASS"
+      },
+      "rawLogs": {
+        "r3/adapter/E19.log": "05b6d30040c1971274172028f2a6c2fc98bc8ce5e4eefafa8dc4ce01fb44dd97",
+        "r3/adapter/E20.log": "5806c080f67e451dc0930c6a6b42a5659d5c389a4f4f4a44332402bd2fd20b1b",
+        "r3/adapter/E21.log": "0ace2c64ba5cbefa4aa57e8473dfe7120c2fb14686d40bca69a6c4352f72c396",
+        "r3/adapter/E22.log": "7bba89df66dfd2728abd19f7a0f4b0ccfbf5bf134faae97750a9182b7576790c",
+        "r3/adapter/repro-r3-adapter.ts": "898fa0a78b51210fb25152db0a28aa594a6b5716124d8a809acb04a3aa76a04e"
+      }
+    },
+    {
+      "name": "r3-trusted-evidence-suite",
+      "phase": "LAB-EVIDENCE-001B-R3 GREEN",
+      "command": "npx vitest run src/guardian/trusted-evidence.test.ts --reporter=verbose (and --reporter=json)",
+      "counts": {"methodsExecuted": 34, "passed": 34, "failed": 0, "errors": 0, "skipped": 0, "subtestsExecuted": 0, "discoveryErrors": 0},
+      "exitCode": 0,
+      "classification": {
+        "contractualOnly": 18,
+        "realProcess": 9,
+        "realFilesystem": 6,
+        "realApprovalStoreGuard": 1,
+        "note": "Counts are by test title tag and sum to 34. Every gate/runner case uses the in-memory contractual store; none touches the POSIX ApprovalStore, persistent HMAC or an isolation backend. The Windows-only guard has an explicit it.skipIf on non-Windows hosts (not executed on POSIX). E22c ran with a real directory symlink on this host."
+      },
+      "rawLogs": {
+        "r3/green/vitest-verbose.log": "cf0d8752877c30230e3d0e0b74e95181d5a8956918480232b83129c4c96a4d5d",
+        "r3/green/vitest.json": "c4b1d846dd4d553d79e870474e1a8c7f54b074370270a0e4bd3e6e48344c1079"
+      }
+    },
+    {
+      "name": "r3-typecheck",
+      "command": "npm run typecheck",
+      "exitCode": 0,
+      "rawLogs": {"r3/green/typecheck.log": "b05eca7d63683f880c813ce0fce7c711309895cb7892aa80bd7e93587b397822"}
+    },
+    {
+      "name": "r3-related-suites",
+      "command": "npx vitest run src/guardian/evidence-gate.test.ts src/mission/contracts.test.ts src/standards/integrity.test.ts",
+      "counts": {"files": 3, "filesFailed": 1, "tests": 144, "passed": 143, "failed": 1},
+      "exitCode": 1,
+      "classification": "real host unit execution; the single failure is the observed baseline in baselineObservedAdditional",
+      "rawLogs": {"r3/green/related-suites.log": "427f120fe33a3f7f2deeb6e472e78df641f62d136d8a4d3011c96278d7244c56"}
+    }
+  ],
+  "residualRisks": [
+    "Contractual tests using createContractualMemoryStore on Windows do not certify real ApprovalStore HMAC persistence, OS-level file permissions, or process isolation when agent and runner share an OS user.",
+    "ApprovalStore remains UNSUPPORTED_APPROVAL_HOST on Windows; real POSIX ApprovalStore integration of createPosixTrustedStoreAdapter was not executed on this Windows host.",
+    "Docker and NVIDIA OpenShell isolation backends remain unimplemented and out of scope for LAB-EVIDENCE-001B.",
+    "R3: no process, filesystem or key isolation is established. The evaluated command, the host verifier and the private store run under the same OS user; a same-user actor could alter files between measurements.",
+    "R3: identity measurement covers only host-listed files, uses the resolved absolute root, and reduces but does not eliminate races between measure, verify and re-measure.",
+    "R3: host-derived coverage attests what the host verifier observed, not that the evaluated process performed any work.",
+    "R3: junctions, other reparse points, case-sensitive directories and link chains are not specially classified by adapter-symlink-check.",
+    "R3: the R3 suite has no RED run of its own against the R1 API; RED evidence is the R2-condition baseline plus ten mutants.",
+    "R3: Python/other-host behavior, POSIX ApprovalStore persistence and the POSIX adapter (createPosixTrustedStoreAdapter) were not executed.",
+    "R3: baseline failures observed in unmodified code (pre-pr.test.ts 111 failed; one integrity.test.ts case) were not fully classified."
+  ],
+  "decisions": [
+    "Preserved UNSUPPORTED_APPROVAL_HOST on Windows without bypass.",
+    "Kept authorizationGranted=false on all gate outputs; human approval remains mandatory.",
+    "R3: contractual seams (arbitrary definitions, injected exec/clock, in-memory store) live only under the exported 'contractual' object, kept in the same file to stay within the authorized scope.",
+    "R3: freezePrePrCandidate was not reused because it requires a Git repository and the POSIX ApprovalStore; captureIntegrity (shared with pre-pr.ts) is reused.",
+    "R1/R2 evidence and the R1 handoff text were preserved; supersession is recorded in 'corrections' instead of rewriting history."
+  ],
+  "nextAction": "Independent human review of the R3 diff and evidence. Before any acceptance: run the suite and the POSIX adapter on an authorized POSIX host, decide how a same-user boundary is separated (e.g. a dedicated account or an approved isolation backend), and obtain explicit approval before any commit."
+}
